@@ -6,170 +6,170 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 import cartopy
 
 
-def calc_fit_unc(
-    da, 
-    tdim='time', 
-    alpha=0.05, 
-    degree=2, 
-    min_valid=4, 
-    use_t=False, 
-    prediction=False, 
-    t_pred=None
-):
-    """
-    Fit a polynomial (default quadratic) to a sea-level time series and compute 
-    confidence or prediction intervals.
+# def calc_fit_unc(
+#     da,
+#     tdim='time',
+#     alpha=0.05,
+#     degree=2,
+#     min_valid=4,
+#     use_t=False,
+#     prediction=False,
+#     t_pred=None
+# ):
+#     """
+#     Fit a polynomial (default quadratic) to a sea-level time series and compute
+#     confidence or prediction intervals.
 
-    Parameters
-    ----------
-    da : xarray.DataArray
-        Time series of sea level (1D along `tdim`).
-    tdim : str, default 'time'
-        Name of the time dimension in `da`.
-    alpha : float, default 0.05
-        Two-sided significance level (e.g., 0.05 → 95% interval).
-        For 66% (≈17th–83rd percentiles), set `alpha=0.34`.
-    degree : int, default 2
-        Polynomial degree to fit (2 = quadratic).
-    min_valid : int, default 4
-        Minimum number of non-missing observations required to fit.
-    use_t : bool, default False
-        If True, use Student-t critical values with appropriate degrees of freedom.
-        Otherwise, use normal approximation.
-    prediction : bool, default False
-        If True, compute **prediction intervals** (mean fit variance + residual variance).
-        If False, compute **confidence intervals** (uncertainty in the mean fit).
-    t_pred : array-like of datetime64, optional
-        Times at which to evaluate the fitted curve and intervals.
-        If None, results are returned at the observed times.
+#     Parameters
+#     ----------
+#     da : xarray.DataArray
+#         Time series of sea level (1D along `tdim`).
+#     tdim : str, default 'time'
+#         Name of the time dimension in `da`.
+#     alpha : float, default 0.05
+#         Two-sided significance level (e.g., 0.05 → 95% interval).
+#         For 66% (≈17th–83rd percentiles), set `alpha=0.34`.
+#     degree : int, default 2
+#         Polynomial degree to fit (2 = quadratic).
+#     min_valid : int, default 4
+#         Minimum number of non-missing observations required to fit.
+#     use_t : bool, default False
+#         If True, use Student-t critical values with appropriate degrees of freedom.
+#         Otherwise, use normal approximation.
+#     prediction : bool, default False
+#         If True, compute **prediction intervals** (mean fit variance + residual variance).
+#         If False, compute **confidence intervals** (uncertainty in the mean fit).
+#     t_pred : array-like of datetime64, optional
+#         Times at which to evaluate the fitted curve and intervals.
+#         If None, results are returned at the observed times.
 
-    Returns
-    -------
-    fit : pandas.Series
-        Fitted polynomial values at `t_pred` (or observed times).
-    lower : pandas.Series
-        Lower bound of the confidence/prediction interval.
-    upper : pandas.Series
-        Upper bound of the confidence/prediction interval.
-    se : pandas.Series
-        Standard error of the mean fit (not including residual variance if `prediction=True`).
+#     Returns
+#     -------
+#     fit : pandas.Series
+#         Fitted polynomial values at `t_pred` (or observed times).
+#     lower : pandas.Series
+#         Lower bound of the confidence/prediction interval.
+#     upper : pandas.Series
+#         Upper bound of the confidence/prediction interval.
+#     se : pandas.Series
+#         Standard error of the mean fit (not including residual variance if `prediction=True`).
 
-    Notes
-    -----
-    - Uses `xarray.polyfit(..., cov=True)` to obtain polynomial coefficients and 
-      their covariance matrix.
-    - Interval bounds are computed by error propagation: 
-      var(ŷ) = x^T Cov β x.
-    - For prediction intervals, residual variance is added.
-    - To project into the future (e.g. yearly to 2050), pass a `t_pred` array 
-      spanning those datetimes.
-    """
+#     Notes
+#     -----
+#     - Uses `xarray.polyfit(..., cov=True)` to obtain polynomial coefficients and
+#       their covariance matrix.
+#     - Interval bounds are computed by error propagation:
+#       var(ŷ) = x^T Cov β x.
+#     - For prediction intervals, residual variance is added.
+#     - To project into the future (e.g. yearly to 2050), pass a `t_pred` array
+#       spanning those datetimes.
+#     """
 
-    # observed time -> decimal years, centered
-    dt_obs = pd.to_datetime(da[tdim].to_numpy())
-    t_obs = bbTS.date2dec(dt_obs)
-    mu = t_obs.mean()
-    t_obs = t_obs - mu
+#     # observed time -> decimal years, centered
+#     dt_obs = pd.to_datetime(da[tdim].to_numpy())
+#     t_obs = bbTS.date2dec(dt_obs)
+#     mu = t_obs.mean()
+#     t_obs = t_obs - mu
 
-    # mask sparse series
-    valid = da.notnull().sum(tdim)
-    dam = da.where(valid >= min_valid)
+#     # mask sparse series
+#     valid = da.notnull().sum(tdim)
+#     dam = da.where(valid >= min_valid)
 
-    # polyfit with covariance
-    ds = dam.assign_coords({tdim: t_obs}).polyfit(tdim, degree, cov=True)
+#     # polyfit with covariance
+#     ds = dam.assign_coords({tdim: t_obs}).polyfit(tdim, degree, cov=True)
 
-    coeff = ds['polyfit_coefficients'].to_numpy()
-    cov   = ds['polyfit_covariance'].to_numpy()
-    deg   = coeff.shape[0] - 1
+#     coeff = ds['polyfit_coefficients'].to_numpy()
+#     cov   = ds['polyfit_covariance'].to_numpy()
+#     deg   = coeff.shape[0] - 1
 
-    # ensure ascending order [0..deg]
-    deg_coord = ds['polyfit_coefficients'].coords['degree'].to_numpy()
-    if np.array_equal(deg_coord, np.arange(deg, -1, -1)):
-        coeff = coeff[::-1, ...]
-        cov   = cov[::-1, ::-1, ...]
-    elif not np.array_equal(deg_coord, np.arange(0, deg+1)):
-        raise ValueError(f'unexpected degree coord: {deg_coord}')
+#     # ensure ascending order [0..deg]
+#     deg_coord = ds['polyfit_coefficients'].coords['degree'].to_numpy()
+#     if np.array_equal(deg_coord, np.arange(deg, -1, -1)):
+#         coeff = coeff[::-1, ...]
+#         cov   = cov[::-1, ::-1, ...]
+#     elif not np.array_equal(deg_coord, np.arange(0, deg+1)):
+#         raise ValueError(f'unexpected degree coord: {deg_coord}')
 
-    # times to evaluate
-    if t_pred is None:
-        dt_eval = dt_obs
-        t_eval = t_obs
-    else:
-        dt_eval = pd.to_datetime(t_pred)
-        t_eval = bbTS.date2dec(dt_eval)
-        # center using same mean as observed
-        t_eval = t_eval - mu
+#     # times to evaluate
+#     if t_pred is None:
+#         dt_eval = dt_obs
+#         t_eval = t_obs
+#     else:
+#         dt_eval = pd.to_datetime(t_pred)
+#         t_eval = bbTS.date2dec(dt_eval)
+#         # center using same mean as observed
+#         t_eval = t_eval - mu
 
-    # design matrix at eval times
-    X_eval = np.vstack([t_eval**p for p in range(deg+1)]).T
+#     # design matrix at eval times
+#     X_eval = np.vstack([t_eval**p for p in range(deg+1)]).T
 
-    # fitted curve
-    fit = np.tensordot(X_eval, coeff, axes=(1, 0))
+#     # fitted curve
+#     fit = np.tensordot(X_eval, coeff, axes=(1, 0))
 
-    # variance of mean fit
-    var_fit = np.einsum('ti,ij...,tj->t...', X_eval, cov, X_eval)
-    se_fit = np.sqrt(var_fit)
+#     # variance of mean fit
+#     var_fit = np.einsum('ti,ij...,tj->t...', X_eval, cov, X_eval)
+#     se_fit = np.sqrt(var_fit)
 
-    # critical value
-    n = np.isfinite(da.to_numpy()).sum()
-    dof = max(n - (deg + 1), 1)
-    q = 1 - alpha/2
-    crit = float(st.t.ppf(q, dof)) if use_t else float(st.norm.ppf(q))
+#     # critical value
+#     n = np.isfinite(da.to_numpy()).sum()
+#     dof = max(n - (deg + 1), 1)
+#     q = 1 - alpha/2
+#     crit = float(st.t.ppf(q, dof)) if use_t else float(st.norm.ppf(q))
 
-    # confidence band
-    lower = fit - crit * se_fit
-    upper = fit + crit * se_fit
+#     # confidence band
+#     lower = fit - crit * se_fit
+#     upper = fit + crit * se_fit
 
-    if prediction:
-        # estimate residual variance
-        resid = (da.to_numpy() - np.tensordot(
-            np.vstack([t_obs**p for p in range(deg+1)]).T, coeff, axes=(1, 0)))
-        mask = np.isfinite(resid)
-        sigma2 = np.nanmean(resid[mask]**2)
-        se_pred = np.sqrt(var_fit + sigma2)
-        lower = fit - crit * se_pred
-        upper = fit + crit * se_pred
-    
-    # compute percentile labels from alpha
-    p_lo = int(round(100 * (alpha/2)))
-    p_hi = int(round(100 * (1 - alpha/2)))
-    
-    df = pd.DataFrame(
-        {
-            f'{p_lo}': lower,
-            '50':     fit,
-            f'{p_hi}': upper,
-            'se':     ser_se_fit if 'ser_se_fit' in locals() else se_fit,
-        },
-        index=pd.DatetimeIndex(dt_eval, name=tdim)
-    )
-    
-    # optional: enforce a nice column order
-    cols = [f'{p_lo}', '50', f'{p_hi}', 'se']
-    df = df[cols]
-    return df
+#     if prediction:
+#         # estimate residual variance
+#         resid = (da.to_numpy() - np.tensordot(
+#             np.vstack([t_obs**p for p in range(deg+1)]).T, coeff, axes=(1, 0)))
+#         mask = np.isfinite(resid)
+#         sigma2 = np.nanmean(resid[mask]**2)
+#         se_pred = np.sqrt(var_fit + sigma2)
+#         lower = fit - crit * se_pred
+#         upper = fit + crit * se_pred
+
+#     # compute percentile labels from alpha
+#     p_lo = int(round(100 * (alpha/2)))
+#     p_hi = int(round(100 * (1 - alpha/2)))
+
+#     df = pd.DataFrame(
+#         {
+#             f'{p_lo}': lower,
+#             '50':     fit,
+#             f'{p_hi}': upper,
+#             'se':     ser_se_fit if 'ser_se_fit' in locals() else se_fit,
+#         },
+#         index=pd.DatetimeIndex(dt_eval, name=tdim)
+#     )
+
+#     # optional: enforce a nice column order
+#     cols = [f'{p_lo}', '50', f'{p_hi}', 'se']
+#     df = df[cols]
+#     return df
 
 
 # download functions
 def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True):
     """ Download tide gauge data from UHSLC then
-        remove outliers and resample to monthly 
-    """ 
+        remove outliers and resample to monthly
+    """
     from urllib.error import HTTPError
 
     tstep = 'daily' # 'hourly' or 'daily'
     units = 'mm'
     qual = 'fast' if len(tg_id) == 3 else 'rqds/atlantic'
     url = f'https://uhslc.soest.hawaii.edu/data/csv/{qual}/{tstep}/{tstep[0]}{tg_id}.csv'
-    
+
     cols = f'Year Month Day Hour {tg_id}'.split()
     cols.remove('Hour') if tstep != 'hourly' else ''
     try:
-        df0 = pd.read_csv(url, header=None, names=cols)   
+        df0 = pd.read_csv(url, header=None, names=cols)
     except HTTPError as e:
         print(f'HTTP error occurred: {e.code} - {e.reason} for URL: {url}')
-        return 
-        
+        return
+
     # format and check TG
     dt = pd.to_datetime(df0[df0.columns[:-1]])
     ser_tg_in = pd.Series(df0[tg_id].to_numpy(), index=dt, name=tg_id)
@@ -179,7 +179,7 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True):
         ser_tg_in = ser_tg_in.loc[:en].dropna()
     except:
         pass
-        
+
     assert (ser_tg_in>0).all(), 'Negative values?'
     print (f'Got TG {tg_id} from {ser_tg_in.index[0].date()} to {ser_tg_in.index[-1].date()}')
 
@@ -275,7 +275,7 @@ def remove_seasonal(x, y):
 
     popt, _ = curve_fit(fit_model, x, y)
     y_fit = fit_model(x, *popt)
-    
+
     # Keep bias and trend: remove just the harmonic components
     bias_trend = popt[0] + popt[1]*x
     seasonal_component = y_fit - bias_trend
@@ -284,69 +284,69 @@ def remove_seasonal(x, y):
     return y_deseasoned, seasonal_component
 
 
-def fit_ts(x, y):
-    """ Fit a trend to a timeseries """
-    x = date2dec(x)
-    coeffs, cov = np.polyfit(x, y, 1, cov=True)
-    se = np.sqrt(np.diag(cov))[0]
-    fit = np.polyval(coeffs, x)
-    return coeffs, fit, se
+# def fit_ts(x, y):
+#     """ Fit a trend to a timeseries """
+#     x = date2dec(x)
+#     coeffs, cov = np.polyfit(x, y, 1, cov=True)
+#     se = np.sqrt(np.diag(cov))[0]
+#     fit = np.polyval(coeffs, x)
+#     return coeffs, fit, se
 
-# N-D xarray functions
-def fit_xr_old(da, st=None, en=None, degree=1, ret_sem=False, ret_coeffs=False, min_valid=4):
-    """ Linear fit to xarray dataset including standard error of rate
+# # N-D xarray functions
+# def fit_xr_old(da, st=None, en=None, degree=1, ret_sem=False, ret_coeffs=False, min_valid=4):
+#     """ Linear fit to xarray dataset including standard error of rate
 
-    This can handle nans since it uses xarray
-    """
-    da = da.sel(time=slice(st, en))
-    dt = pd.to_datetime(da.time)
-    decyr = bbTS.date2dec(dt)
+#     This can handle nans since it uses xarray
+#     """
+#     da = da.sel(time=slice(st, en))
+#     dt = pd.to_datetime(da.time)
+#     decyr = bbTS.date2dec(dt)
 
-    # Mask where fewer than 4 valid values
-    tdim = 'time'
-    da_valid = da.notnull().sum(tdim)
-    da_masked = da.where(da_valid >= min_valid)
-    n_masked = (da_valid < min_valid).sum().item()
-    if n_masked > 0:
-        log.warning(f'Masked {n_masked} grid cells with < {min_valid} data points in timeseries.')
+#     # Mask where fewer than 4 valid values
+#     tdim = 'time'
+#     da_valid = da.notnull().sum(tdim)
+#     da_masked = da.where(da_valid >= min_valid)
+#     n_masked = (da_valid < min_valid).sum().item()
+#     if n_masked > 0:
+#         log.warning(f'Masked {n_masked} grid cells with < {min_valid} data points in timeseries.')
 
-    # Add cov=True to polyfit
-    da_coeffs = da_masked.assign_coords({tdim:decyr}).polyfit(tdim, degree, cov=True)
+#     # Add cov=True to polyfit
+#     da_coeffs = da_masked.assign_coords({tdim:decyr}).polyfit(tdim, degree, cov=True)
 
-    # Extract fit values
-    da_fit = xr.polyval(da_masked.assign_coords({tdim:decyr})[tdim],
-                       da_coeffs['polyfit_coefficients']).assign_coords({tdim:da_masked[tdim]})
+#     # Extract fit values
+#     da_fit = xr.polyval(da_masked.assign_coords({tdim:decyr})[tdim],
+#                        da_coeffs['polyfit_coefficients']).assign_coords({tdim:da_masked[tdim]})
 
-    # Extract rates (slope coefficients)
-    da_rates = da_coeffs.sel(degree=degree)['polyfit_coefficients']
+#     # Extract rates (slope coefficients)
+#     da_rates = da_coeffs.sel(degree=degree)['polyfit_coefficients']
 
-    # Extract covariance matrix
-    da_cov = da_coeffs['polyfit_covariance'].isel(cov_i=0, cov_j=0)
+#     # Extract covariance matrix
+#     da_cov = da_coeffs['polyfit_covariance'].isel(cov_i=0, cov_j=0)
 
-    # Set attributes
-    attrs = {**da.attrs, 'st': dt[0], 'en': dt[-1]}
-    if 'units' in attrs.keys():
-        scale = 'yr²' if degree == 2 else 'yr'
-        attrs['units'] = f"{attrs['units']}/{scale}"
+#     # Set attributes
+#     attrs = {**da.attrs, 'st': dt[0], 'en': dt[-1]}
+#     if 'units' in attrs.keys():
+#         scale = 'yr²' if degree == 2 else 'yr'
+#         attrs['units'] = f"{attrs['units']}/{scale}"
 
-    # Get rid of tiny values in rates
-    da_rates = da_rates.where(np.abs(da_rates)>1e-8).assign_attrs(attrs)
-    da_fit = da_fit.assign_attrs(attrs)
-    da_cov = da_cov.assign_attrs(attrs)
-    da_sem = da_rates.copy()
-    da_sem.data = np.sqrt(da_cov.data)
+#     # Get rid of tiny values in rates
+#     da_rates = da_rates.where(np.abs(da_rates)>1e-8).assign_attrs(attrs)
+#     da_fit = da_fit.assign_attrs(attrs)
+#     da_cov = da_cov.assign_attrs(attrs)
+#     da_sem = da_rates.copy()
+#     da_sem.data = np.sqrt(da_cov.data)
 
-    # return based on input args
-    ret = [da_rates, da_fit]
-    if ret_sem:
-        ret.append(da_sem)
-    if ret_coeffs:
-        ret.append(da_coeffs['polyfit_coefficients'])
-    
-    return ret
+#     # return based on input args
+#     ret = [da_rates, da_fit]
+#     if ret_sem:
+#         ret.append(da_sem)
+#     if ret_coeffs:
+#         ret.append(da_coeffs['polyfit_coefficients'])
 
-# N-D xarray functions
-def fit_xr(da, st=None, en=None, degree=1, ret_sem=False, ci=None, ret_coeffs=False, min_valid=4):
+#     return ret
+
+# # N-D xarray functions
+# def fit_xr(da, st=None, en=None, degree=1, ret_sem=False, ci=None, ret_coeffs=False, min_valid=4):
     """
     Fit a polynomial (degree 1=linear slope, degree 2=quadratic) along 'time' with xarray.polyfit,
     returning the selected coefficient ('rates'), the fitted series, and optionally:
@@ -452,8 +452,7 @@ def fit_xr(da, st=None, en=None, degree=1, ret_sem=False, ci=None, ret_coeffs=Fa
     return ret
 
 
-
-def rm_ann_xr(da, st=None, en=None, min_valid=4):
+def rm_ann_xr(da, st=None, en=None, min_valid_pct=50,):
     """"
     Just remove an annual cycle using linear fit, returning deseasoned data.
     Includes bias; checked by removing ann then fitting trend, good.
@@ -462,16 +461,19 @@ def rm_ann_xr(da, st=None, en=None, min_valid=4):
     da = da.sel({tdim: slice(st, en)})
     dt = pd.to_datetime(da[tdim])
     decyr = date2dec(dt)  # Assuming bbTS is your module
-    t = decyr - decyr[0]
+    mu = decyr.mean()
+    t = decyr - mu
 
-    # Mask where fewer than 4 valid values
-    da_valid = da.notnull().sum(tdim)
-    da_masked = da.where(da_valid >= min_valid)
-    n_masked = (da_valid < min_valid).sum().item()
-    if n_masked:
-        log.warning(f'Masked {n_masked} grid cells with < {min_valid} data points in timeseries.')
+    # mask sparse series
+    min_valid = int(len(da[tdim]) * min_valid_pct / 100)
+    valid = da.notnull().sum(tdim)
+    dam = da.where(valid >= min_valid)
+    n_invalid = dam.isnull().all(tdim).sum().item()
+    n_times = len(dam[tdim].dropna(tdim))
+    if n_invalid > 0:
+        log.warning(f'Masking {n_invalid} grid cells with < {min_valid_pct}% data points in timeseries.')
 
-    arr = da_masked.values
+    arr = dam.values
     if arr.ndim == 1:
         arr = arr[:, np.newaxis]
     elif arr.ndim == 3:
@@ -509,10 +511,11 @@ def rm_ann_xr(da, st=None, en=None, min_valid=4):
     da_fit = xr.DataArray(fit_vals, coords=da.coords, dims=da.dims, name='Seasonal')
 
     # Attributes
-    attrs = {**da.attrs, 'st': str(dt[0]), 'en': str(dt[-1])}
+    attrs = {**da.attrs, 'st': str(dt[0]), 'en': str(dt[-1]),
+            'n': n_times, 'center_time':mu}
 
     # Deseasoned data
-    da_cln = (da_masked - da_fit).assign_attrs(attrs)
+    da_cln = (dam - da_fit).assign_attrs(attrs)
 
     return da_cln, da_fit.assign_attrs(attrs)
 
