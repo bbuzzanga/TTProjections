@@ -3,6 +3,7 @@ from BZ.bbPlot import *
 from SL import *
 import utils as ut
 import scipy.stats as ss
+import statsmodels.api as sm
 
 
 def fit_lsq(da, tdim='time', min_valid_pct=50, deg=1):
@@ -17,7 +18,7 @@ def fit_lsq(da, tdim='time', min_valid_pct=50, deg=1):
     # mask sparse series
     min_valid = int(len(da[tdim]) * min_valid_pct / 100)
     valid = da.notnull().sum(tdim)
-    dam = da.where(valid >= min_valid)
+    dam = da.where(valid >= min_valid).copy()
     n_invalid = dam.isnull().all(tdim).sum().item()
     n_times = len(dam[tdim].dropna(tdim))
     if n_invalid > 0:
@@ -34,7 +35,20 @@ def fit_lsq(da, tdim='time', min_valid_pct=50, deg=1):
     da_fit = xr.polyval(dam.assign_coords({tdim:decyr})[tdim],
                         da_coeffs).assign_coords({tdim:dam[tdim]})
 
-    return da_coeffs.assign_attrs(n=n_times, center_time=mu), da_cov, da_fit
+    attrs = da.attrs.copy()
+    attrs['units'] = f"{attrs.get('units', '')}/yr"
+    return da_coeffs.assign_attrs({**attrs, 'n': n_times, 'center_time':mu}), da_cov, da_fit
+
+
+def fit_lsq_quad_rates(da_in, tdim='time', min_valid_pct=50):
+    """ Fit a quadratic, but return the tangent rate at each time """
+    da_coeffs = fit_lsq(da_in.copy(), tdim, min_valid_pct, deg=2)[0]
+    center_time = da_coeffs.attrs['center_time']
+    t_centered =  bbTS.date2dec(da_in['time']) - center_time
+    da_times = xr.DataArray(t_centered, dims=tdim, coords={tdim: da_in[tdim]})
+    da_rates = 2*da_coeffs.sel(degree=2) * da_times + da_coeffs.sel(degree=1)
+
+    return da_rates.rename('rate').assign_attrs(da_coeffs.attrs)
 
 
 def unc_lsq(da_coeffs, da_cov, deg, alpha=0.05):
@@ -75,6 +89,51 @@ def unc_lsq(da_coeffs, da_cov, deg, alpha=0.05):
         unc = (0.5*(ci_high - ci_low))
 
     return unc
+
+
+def unc_glsar(da, tdim='time'):
+    """ Calculate the uncertainty of the parameters accounting for autocorrelation """
+    # using this globally but realyl should do for each timeseries
+    decyr = ut.date2dec(da[tdim])
+    mu = decyr.mean()
+    t = decyr - mu
+    n_times = len(da[tdim])
+
+    dat = da.to_numpy().reshape(n_times, -1)
+    dat_res = np.full_like(dat, np.nan)
+    # iterate over each timeseries; works for 1D
+    for i in range(dat.shape[1]):
+        ser_ts0 = pd.Series(dat[:, i], index=t)      # t is full time vector
+        ser_ts  = ser_ts0.dropna()                   # valid points only
+        t_valid = ser_ts.index.to_numpy()
+
+        # Center on observed times
+        t_mu = t_valid.mean()
+        t_center = t_valid - t_mu
+        X = np.column_stack((0.5 * t_center**2, t_center, np.ones_like(t_center)))
+        model = sm.GLSAR(ser_ts.to_numpy(), X, rho=1)
+        res = model.iterative_fit(maxiter=10)  # estimates AR(1) rho iteratively
+
+        # Covariance of parameters (already AR(1)-robust)
+        C = res.cov_params()
+        var_p2 = C[0, 0]
+        var_b  = C[1, 1]
+        cov_p2b = C[0, 1]
+
+        var_a  = 4 * var_p2
+        cov_ab = 2 * cov_p2b
+
+        # --- Reconstruct rate SE on full time grid ---
+        # Compute SE only for the valid indices
+        rate_var_valid = (t_center**2)*var_a + var_b + 2*t_center*cov_ab
+        rate_se_valid = np.sqrt(rate_var_valid)
+
+        # Fill back into full-length array
+        dat_res[np.isin(t, t_valid), i] = rate_se_valid
+
+    da_res = da.copy().rename('tangent_rate_se')
+    da_res.data = dat_res.reshape(da.shape)
+    return da_res.assign_attrs(da.attrs)
 
 
 def pred_int_lsq_1D(da_obs, decyr_targets, *, tdim='time', deg=2, alpha=0.05, min_valid_pct=50):
@@ -166,17 +225,22 @@ def pred_int_lsq_1D(da_obs, decyr_targets, *, tdim='time', deg=2, alpha=0.05, mi
 
 
 ### Get the SSP projections
-def load_ssp(scenarios='126 245 585'.split()):
+def load_ssp(scenarios='126 245 585'.split(), units='mm'):
+    scale = DCT_SCALE_LEN[units]
     df_proj_total0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv', sheet_name='Future-Total')
-    df_proj_total = df_proj_total0[df_proj_total0['confidence'] == 'medium']
+    df_proj_total = df_proj_total0[df_proj_total0['confidence'] == 'medium'].copy()
     # scenarios = [scen for scen in df_proj_total['scenario'].unique() if scen.startswith('ssp')]
     # scenarios = 'ssp126 ssp245 ssp370'.split()
     scenarios = [f'ssp{scen}' for scen in scenarios] # just use these three for visualization
+    data_cols = df_proj_total.filter(like='2').columns
+    # df_proj_total = df_proj_total.copy()
+    df_proj_total.loc[:, data_cols] *= (scale/1000)
     return df_proj_total[df_proj_total['scenario'].isin(scenarios)]
 
 
-def load_obse():
+def load_obse(units='mm'):
     """ Load the observation extrapolation from earth.gov"""
+    scale = DCT_SCALE_LEN[units]
     df_proj_extrap0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv',
                                     sheet_name='Observations-Extrapolation').set_index('Year')
     df_proj_extrap0.index = pd.to_datetime(df_proj_extrap0.index, format='%Y')
@@ -206,10 +270,15 @@ def load_obse():
         lst_sers.append(ser_new)
         lst_accels.append(accel_obse.item())
 
-    df_obse = pd.DataFrame(lst_sers).T
-    accel_obse_low, accel_obse_high, accel_obse = lst_accels
+    df_obse = pd.DataFrame(lst_sers).T * (scale / 1000) # native units are mm
+    accel_obse_low, accel_obse_high, accel_obse = np.array(lst_accels) * (scale/1000)
     accel_obse_ci = 0.5 * (accel_obse_high - accel_obse_low)
 
     st, en = ser_extrap.index.min().year, ser_extrap.index.max().year
-    print (f'Acceleration of observation extrapolation ({st} to {en})={accel_obse:.3f}+/-{accel_obse_ci:.3f} mm/yr2')
+    print (f'Acceleration of observation extrapolation ({st} to {en})={accel_obse:.3f}+/-{accel_obse_ci:.3f} {units}/yr2')
     return df_obse, (accel_obse, accel_obse_ci)
+
+
+if __name__ == '__main__':
+    df_proj_total = load_ssp(units='mm')
+

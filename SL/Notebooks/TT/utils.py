@@ -151,14 +151,14 @@ import cartopy
 
 
 # download functions
-def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True):
+def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True, qH=0.99, units='mm'):
     """ Download tide gauge data from UHSLC then
         remove outliers and resample to monthly
     """
     from urllib.error import HTTPError
 
-    tstep = 'daily' # 'hourly' or 'daily'
-    units = 'mm'
+    scale = DCT_SCALE_LEN[units]
+    tstep = 'hourly' if freq == 'h' else 'daily'
     qual = 'fast' if len(tg_id) == 3 else 'rqds/atlantic'
     url = f'https://uhslc.soest.hawaii.edu/data/csv/{qual}/{tstep}/{tstep[0]}{tg_id}.csv'
 
@@ -184,9 +184,11 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True):
     print (f'Got TG {tg_id} from {ser_tg_in.index[0].date()} to {ser_tg_in.index[-1].date()}')
 
     # remove outliers
-    q = 0.99
-    q_low, q_high = ser_tg_in.quantile([1-q, q])
-    ser_tg_in1 = ser_tg_in[(ser_tg_in >= q_low) & (ser_tg_in <= q_high)].dropna()
+    if qH:
+        q_low, q_high = ser_tg_in.quantile([1-qH, qH])
+        ser_tg_in1 = ser_tg_in[(ser_tg_in >= q_low) & (ser_tg_in <= q_high)].dropna()
+    else:
+        ser_tg_in1 = ser_tg_in
 
     # remove annual if specified
     if rm_ann:
@@ -195,7 +197,7 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True):
     # resample
     ser_tg_in1_mon = ser_tg_in1.resample(freq).mean().dropna()
 
-    return ser_tg_in1_mon
+    return ser_tg_in1_mon * (scale/1000)
 
 # 1D numpy/pandas functions
 def date2dec(lst_dates):
