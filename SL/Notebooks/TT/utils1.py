@@ -8,7 +8,7 @@ import statsmodels.api as sm
 
 def fit_lsq(da, tdim='time', min_valid_pct=50, deg=1):
     """
-    Fit quadratic polynomial using xarray and calculate uncertainty
+    Fit linear/quadratic polynomial using xarray and calculate uncertainty
     """
     # Convert time to numeric
     decyr = ut.date2dec(da[tdim])

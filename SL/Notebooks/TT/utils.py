@@ -256,202 +256,36 @@ def dec2date(lst_decyr, t0=False):
     return np.array(lst_dates)
 
 
-def remove_seasonal(x, y):
+def rm_ann(x, y):
     """
-    Remove the annual (1 cycle/year) harmonic component from y(t),
-    preserving trend and other variability.
-
-    Parameters:
-    - x: array-like, time in decimal years
-    - y: array-like, values corresponding to x
-
-    Returns:
-    - y_deseasoned: array-like, y with annual cycle removed
-    - y_fit: array-like, the fitted annual component
+    Remove annual + semiannual harmonic components from y(t),
+    preserving the mean and linear trend.
     """
+    # convert to decimal years if needed
     x = date2dec(x)
+    t = x - np.mean(x)  # center to improve conditioning
 
-    fit_model = lambda t, A0, B, C1, phi1, C2, phi2: (
-        A0 + B*t + C1*np.cos(2*np.pi*t + phi1) + C2*np.cos(4*np.pi*t + phi2)
-    )
+    # Design matrix for mean, trend, annual, semiannual
+    X = np.column_stack([
+        np.ones_like(t),
+        t,
+        np.cos(2*np.pi*x),  # use original x for harmonics
+        np.sin(2*np.pi*x),
+        np.cos(4*np.pi*x),
+        np.sin(4*np.pi*x)
+    ])
 
-    popt, _ = curve_fit(fit_model, x, y)
-    y_fit = fit_model(x, *popt)
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
 
-    # Keep bias and trend: remove just the harmonic components
-    bias_trend = popt[0] + popt[1]*x
-    seasonal_component = y_fit - bias_trend
-    y_deseasoned = y - seasonal_component
+    # Reconstruct only the seasonal component
+    seasonal = (beta[2]*np.cos(2*np.pi*x) +
+                beta[3]*np.sin(2*np.pi*x) +
+                beta[4]*np.cos(4*np.pi*x) +
+                beta[5]*np.sin(4*np.pi*x))
 
-    return y_deseasoned, seasonal_component
+    y_deseasoned = y - seasonal
 
-
-# def fit_ts(x, y):
-#     """ Fit a trend to a timeseries """
-#     x = date2dec(x)
-#     coeffs, cov = np.polyfit(x, y, 1, cov=True)
-#     se = np.sqrt(np.diag(cov))[0]
-#     fit = np.polyval(coeffs, x)
-#     return coeffs, fit, se
-
-# # N-D xarray functions
-# def fit_xr_old(da, st=None, en=None, degree=1, ret_sem=False, ret_coeffs=False, min_valid=4):
-#     """ Linear fit to xarray dataset including standard error of rate
-
-#     This can handle nans since it uses xarray
-#     """
-#     da = da.sel(time=slice(st, en))
-#     dt = pd.to_datetime(da.time)
-#     decyr = bbTS.date2dec(dt)
-
-#     # Mask where fewer than 4 valid values
-#     tdim = 'time'
-#     da_valid = da.notnull().sum(tdim)
-#     da_masked = da.where(da_valid >= min_valid)
-#     n_masked = (da_valid < min_valid).sum().item()
-#     if n_masked > 0:
-#         log.warning(f'Masked {n_masked} grid cells with < {min_valid} data points in timeseries.')
-
-#     # Add cov=True to polyfit
-#     da_coeffs = da_masked.assign_coords({tdim:decyr}).polyfit(tdim, degree, cov=True)
-
-#     # Extract fit values
-#     da_fit = xr.polyval(da_masked.assign_coords({tdim:decyr})[tdim],
-#                        da_coeffs['polyfit_coefficients']).assign_coords({tdim:da_masked[tdim]})
-
-#     # Extract rates (slope coefficients)
-#     da_rates = da_coeffs.sel(degree=degree)['polyfit_coefficients']
-
-#     # Extract covariance matrix
-#     da_cov = da_coeffs['polyfit_covariance'].isel(cov_i=0, cov_j=0)
-
-#     # Set attributes
-#     attrs = {**da.attrs, 'st': dt[0], 'en': dt[-1]}
-#     if 'units' in attrs.keys():
-#         scale = 'yr²' if degree == 2 else 'yr'
-#         attrs['units'] = f"{attrs['units']}/{scale}"
-
-#     # Get rid of tiny values in rates
-#     da_rates = da_rates.where(np.abs(da_rates)>1e-8).assign_attrs(attrs)
-#     da_fit = da_fit.assign_attrs(attrs)
-#     da_cov = da_cov.assign_attrs(attrs)
-#     da_sem = da_rates.copy()
-#     da_sem.data = np.sqrt(da_cov.data)
-
-#     # return based on input args
-#     ret = [da_rates, da_fit]
-#     if ret_sem:
-#         ret.append(da_sem)
-#     if ret_coeffs:
-#         ret.append(da_coeffs['polyfit_coefficients'])
-
-#     return ret
-
-# # N-D xarray functions
-# def fit_xr(da, st=None, en=None, degree=1, ret_sem=False, ci=None, ret_coeffs=False, min_valid=4):
-    """
-    Fit a polynomial (degree 1=linear slope, degree 2=quadratic) along 'time' with xarray.polyfit,
-    returning the selected coefficient ('rates'), the fitted series, and optionally:
-      - SEM of the *physical* quantity (slope for deg=1; acceleration = 2a for deg=2)
-      - a confidence interval for that physical quantity at level `ci` (e.g., 0.66 -> 17/83)
-
-    Notes
-    -----
-    - Time is converted to decimal years and **centered at its mean** for numerical stability.
-      Centering does not change the slope or quadratic coefficient, but it improves their SEs.
-    - The returned `rates` is the raw polynomial coefficient for `degree`:
-        * deg=1 -> slope (units/yr)
-        * deg=2 -> a (quadratic term, units/yr^2)
-      The returned SEM (if requested) is for the **physical quantity**:
-        * deg=1 -> SEM(slope)
-        * deg=2 -> SEM(2a)  (acceleration)
-    - If `ci` is provided (0<ci<1), a Dataset with 'lo'/'hi' bounds is appended for the same quantity.
-    """
-    # select time window
-    da = da.sel(time=slice(st, en))
-
-    # time -> decimal years, then center (improves covariance conditioning)
-    tdim = 'time'
-    dt = pd.to_datetime(da[tdim])
-    decyr = bbTS.date2dec(dt)
-    # decyr_c = decyr - np.nanmean(decyr)
-    decyr_c = decyr
-
-    # mask sparse series
-    da_valid = da.notnull().sum(tdim)
-    da_masked = da.where(da_valid >= min_valid)
-    n_masked = (da_valid < min_valid).sum().item()
-    if n_masked > 0:
-        log.warning(f'Masked {n_masked} grid cells with < {min_valid} data points in timeseries.')
-
-    # fit with covariance
-    da_coeffs = da_masked.assign_coords({tdim: decyr_c}).polyfit(tdim, degree, cov=True)
-
-    # fitted values back on original time axis
-    da_fit = xr.polyval(
-        da_masked.assign_coords({tdim: decyr_c})[tdim],
-        da_coeffs['polyfit_coefficients']
-    ).assign_coords({tdim: da_masked[tdim]})
-
-    # coefficient of interest (deg=1 -> slope; deg=2 -> a)
-    da_rates = da_coeffs['polyfit_coefficients'].sel(degree=degree)
-
-    # ----- covariance element for that coefficient (robust to dim names) -----
-    cov_all = da_coeffs['polyfit_covariance']
-
-    if {'cov_i', 'cov_j'}.issubset(set(cov_all.dims)):
-        da_var_coeff = cov_all.sel(cov_i=degree, cov_j=degree)
-    else:
-        d0, d1 = cov_all.dims[:2]
-        da_var_coeff = cov_all.sel({d0: degree, d1: degree})
-
-    # attributes / units
-    attrs = {**da.attrs, 'st': dt[0], 'en': dt[-1]}
-    if 'units' in attrs:
-        scale_u = 'yr²' if degree == 2 else 'yr'
-        attrs['units'] = f"{attrs['units']}/{scale_u}"
-
-    # clean tiny rates, attach attrs
-    da_rates = da_rates.where(np.abs(da_rates) > 1e-8).assign_attrs(attrs)
-    da_fit = da_fit.assign_attrs(attrs)
-    da_cov = da_var_coeff.assign_attrs(attrs)
-
-    # ---- SEM for the *physical* quantity ----
-    # SEM of coefficient (sqrt of variance element)
-    da_sem_coeff = xr.apply_ufunc(np.sqrt, da_var_coeff)
-
-    # scale to physical quantity: slope (x1) or acceleration (2*a)
-    scale_phys = 2.0 if degree == 2 else 1.0
-    da_sem_phys = (da_sem_coeff * scale_phys).assign_attrs(
-        {**attrs, 'sem_of': 'slope (dY/dt)' if degree == 1 else 'acceleration (2*a = d^2Y/dt^2)'}
-    )
-
-    # package core returns
-    ret = [da_rates, da_fit]
-
-    if ret_sem:
-        ret.append(da_sem_phys)
-
-    if ci is not None:
-        # confidence interval for the same physical quantity, normal approx
-        if not (0 < ci < 1):
-            raise ValueError("`ci` must be in (0,1), e.g., 0.66 for 17/83 or 0.95 for 95%.")
-        from scipy.stats import norm
-        q = 0.5 + ci / 2.0
-        crit = float(norm.ppf(q))  # ≈0.954 for 0.66; ≈1.96 for 0.95
-
-        # physical value (slope or 2*a)
-        da_value_phys = da_rates * scale_phys
-        ci_lo = (da_value_phys - crit * da_sem_phys).assign_attrs(attrs)
-        ci_hi = (da_value_phys + crit * da_sem_phys).assign_attrs(attrs)
-        conf_int = xr.Dataset({'lo': ci_lo, 'hi': ci_hi})
-        conf_int.attrs.update({'ci_level': ci, 'quantity': 'slope' if degree == 1 else 'acceleration (2a)'})
-        ret.append(conf_int)
-
-    if ret_coeffs:
-        ret.append(da_coeffs['polyfit_coefficients'])
-
-    return ret
+    return y_deseasoned, seasonal
 
 
 def rm_ann_xr(da, st=None, en=None, min_valid_pct=50,):
