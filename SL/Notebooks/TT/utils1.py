@@ -280,5 +280,7 @@ def load_obse(units='mm'):
 
 
 if __name__ == '__main__':
-    df_proj_total = load_ssp(units='mm')
+    # df_proj_total = load_ssp(units='mm')
+    df_proj_obse = load_obse()
+    breakpoint()
 
