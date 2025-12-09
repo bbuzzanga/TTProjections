@@ -151,7 +151,7 @@ import cartopy
 
 
 # download functions
-def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True, qH=0.99, units='mm'):
+def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, units='mm'):
     """ Download tide gauge data from UHSLC then
         remove outliers and resample to monthly
     """
@@ -191,8 +191,8 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', rm_ann=True, qH=0.99, unit
         ser_tg_in1 = ser_tg_in
 
     # remove annual if specified
-    if rm_ann:
-        ser_tg_in1 = remove_seasonal(ser_tg_in1.index, ser_tg_in1)[0]
+    if remove_ann:
+        ser_tg_in1 = rm_ann(ser_tg_in1.index, ser_tg_in1)[0]
 
     # resample
     ser_tg_in1_mon = ser_tg_in1.resample(freq).mean().dropna()
