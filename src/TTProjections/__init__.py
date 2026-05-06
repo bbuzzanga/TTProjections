@@ -99,3 +99,10 @@ REGION = 'Trinidad_Tobago'
 
 S, N, W, E = [9.75, 12.37, -62.85, -60.15] # bounding box
 BBOX = box(W, S, E, N) # shape
+
+# TG, JASL ID, lat/lon, color, label
+# obtained from : University of Hawaii Sea Level Center (https://uhslc.soest.hawaii.edu/)
+DCT_TG_META = {'Prickly_Bay': ['789', (12.0, -61.767), 'firebrick', 'Prickly Bay'], # grenada
+              'Point_Fortin': ['728a', (10.1, -61.417), 'gold', 'Point Fortin'],
+              'Portf_Spain': ['248a', (10.65,-61.517), '#0077FF', 'Port of Spain'],
+              'Pointe_Pitre': ['272a', (16.225, -61.532), 'darkgreen', 'Pointe-à-Pitre']}
