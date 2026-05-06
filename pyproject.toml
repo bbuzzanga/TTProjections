@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "TTProjections"
+version = "0.1.0"
+description = "Sea-level rise trend analysis and future projections for Trinidad and Tobago"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "xarray",
+    "scipy",
+    "statsmodels",
+    "geopandas",
+    "shapely",
+    "cartopy",
+    "matplotlib",
+    "seaborn",
+    "cmcrameri",
+    "cmocean",
+    "python-dateutil",
+    "rasterio",
+    "rioxarray",
+    "podaac-data-subscriber",
+    "jupyterlab",
+    "ipython",
+    "ipdb",
+    "openpyxl",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
