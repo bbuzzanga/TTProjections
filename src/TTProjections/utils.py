@@ -407,8 +407,14 @@ def load_ssp(scenarios='126 245 585'.split(), units='mm'):
 def load_obse(units='mm'):
     """Load the observation extrapolation from earth.gov."""
     scale = DCT_SCALE_LEN[units]
-    df_proj_extrap0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv',
-                                    sheet_name='Observations-Extrapolation').set_index('Year')
+    try:
+        df_proj_extrap0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv',
+                                        sheet_name='Observations-Extrapolation').set_index('Year')
+
+    except:
+        print ('Could not download, falling back to local...')
+        df_proj_extrap0 = pd.read_excel(Path(__file__).parent.parent.parent / 'data' / 'sealevel_global_explorer_data_mrg_id_8420.xlsx',
+                                        sheet_name='Observations-Extrapolation').set_index('Year')
     df_proj_extrap0.index = pd.to_datetime(df_proj_extrap0.index, format='%Y')
     df_proj_extrap = df_proj_extrap0.dropna()
 
