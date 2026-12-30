@@ -7,9 +7,12 @@ import cartopy
 
 # --- download ---
 
-def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, units='mm'):
+def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, units='mm', local=False):
     """ Download tide gauge data from UHSLC then
         remove outliers and resample to monthly
+
+        local=True reads the daily copy saved in data/ (used for the paper) instead of
+        downloading; UHSLC revises and extends its fast-delivery records over time
     """
     from urllib.error import HTTPError
 
@@ -20,12 +23,15 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, 
 
     cols = f'Year Month Day Hour {tg_id}'.split()
     cols.remove('Hour') if tstep != 'hourly' else ''
-    try:
-        df0 = pd.read_csv(url, header=None, names=cols)
-    except HTTPError as e:
-        print(f"HTTP error: {e.code} - {e.reason}, falling back to local file")
-        local_path = Path(__file__).parent.parent.parent / 'data' / Path(url).name
+    local_path = Path(__file__).parent.parent.parent / 'data' / Path(url).name
+    if local:
         df0 = pd.read_csv(local_path, header=None, names=cols)
+    else:
+        try:
+            df0 = pd.read_csv(url, header=None, names=cols)
+        except HTTPError as e:
+            print(f"HTTP error: {e.code} - {e.reason}, falling back to local file")
+            df0 = pd.read_csv(local_path, header=None, names=cols)
 
     dt = pd.to_datetime(df0[df0.columns[:-1]])
     ser_tg_in = pd.Series(df0[tg_id].to_numpy(), index=dt, name=tg_id)
@@ -49,6 +55,15 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, 
 
     ser_tg_in1_mon = ser_tg_in1.resample(freq).mean().dropna()
     return ser_tg_in1_mon * (scale/1000)
+
+
+# --- summary ---
+
+def da_mmm(da, fmt='.2f', units='', prefix=''):
+    """ Print the min, mean and max of a DataArray """
+    units = da.attrs.get('units', units)
+    mi, mu, ma = [float(i) for i in (da.min(), da.mean(), da.max())]
+    print(f'{prefix}Min | Mean | Max: {mi:{fmt}} | {mu:{fmt}} | {ma:{fmt}} ({units})')
 
 
 # --- time conversion ---
