@@ -7,12 +7,13 @@ import cartopy
 
 # --- download ---
 
-def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, units='mm', local=False):
-    """ Download tide gauge data from UHSLC then
+def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, units='mm', local=True):
+    """ Get tide gauge data from UHSLC then
         remove outliers and resample to monthly
 
-        local=True reads the daily copy saved in data/ (used for the paper) instead of
-        downloading; UHSLC revises and extends its fast-delivery records over time
+        By default this reads the daily copy saved in data/ (used for the paper).
+        local=False downloads instead; UHSLC revises and extends its fast-delivery
+        records over time, so results will change
     """
     from urllib.error import HTTPError
 
@@ -25,6 +26,8 @@ def dl_fmt_uhslc(tg_id, en='202412312300', freq='MS', remove_ann=True, qH=0.99, 
     cols.remove('Hour') if tstep != 'hourly' else ''
     local_path = Path(__file__).parent.parent.parent / 'data' / Path(url).name
     if local:
+        if not local_path.exists():
+            raise FileNotFoundError(f'No saved copy of {local_path.name}; use local=False to download it')
         df0 = pd.read_csv(local_path, header=None, names=cols)
     else:
         try:
@@ -409,9 +412,21 @@ def pred_int_lsq_1D(da_obs, decyr_targets, *, tdim='time', deg=2, alpha=0.05, mi
 
 # --- data loading ---
 
-def load_ssp(scenarios='126 245 585'.split(), units='mm'):
+URL_SLE = 'https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv'
+PATH_SLE = Path(__file__).parent.parent.parent / 'data' / 'sealevel_global_explorer_data_mrg_id_8420.xlsx'
+
+
+def load_explorer(sheet_name, local=True):
+    """Load a sheet of the Sea Level Explorer data (earth.gov) for Trinidad and Tobago.
+
+    By default this reads the copy saved in data/ (used for the paper); local=False downloads.
+    """
+    return pd.read_excel(PATH_SLE if local else URL_SLE, sheet_name=sheet_name)
+
+
+def load_ssp(scenarios='126 245 585'.split(), units='mm', local=True):
     scale = DCT_SCALE_LEN[units]
-    df_proj_total0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv', sheet_name='Future-Total')
+    df_proj_total0 = load_explorer('Future-Total', local)
     df_proj_total = df_proj_total0[df_proj_total0['confidence'] == 'medium'].copy()
     scenarios = [f'ssp{scen}' for scen in scenarios]
     data_cols = df_proj_total.filter(like='2').columns
@@ -419,17 +434,10 @@ def load_ssp(scenarios='126 245 585'.split(), units='mm'):
     return df_proj_total[df_proj_total['scenario'].isin(scenarios)]
 
 
-def load_obse(units='mm'):
+def load_obse(units='mm', local=True):
     """Load the observation extrapolation from earth.gov."""
     scale = DCT_SCALE_LEN[units]
-    try:
-        df_proj_extrap0 = pd.read_excel('https://d3qt3aobtsas2h.cloudfront.net/edge/ws/search/sealevelgovglobal?mrg_id=8420&format=csv',
-                                        sheet_name='Observations-Extrapolation').set_index('Year')
-
-    except:
-        print ('Could not download, falling back to local...')
-        df_proj_extrap0 = pd.read_excel(Path(__file__).parent.parent.parent / 'data' / 'sealevel_global_explorer_data_mrg_id_8420.xlsx',
-                                        sheet_name='Observations-Extrapolation').set_index('Year')
+    df_proj_extrap0 = load_explorer('Observations-Extrapolation', local).set_index('Year')
     df_proj_extrap0.index = pd.to_datetime(df_proj_extrap0.index, format='%Y')
     df_proj_extrap = df_proj_extrap0.dropna()
 

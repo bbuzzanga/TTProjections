@@ -15,14 +15,15 @@ Analysis notebooks in `notebooks/` reproduce the figures for a manuscript on loc
 
 ## Data used in the paper
 
-By default the notebooks use the data behind the paper's figures, saved in `data/`:
+The notebooks read the saved copies in `data/`, so they reproduce the paper's figures without downloading new data (only the map backgrounds are fetched):
 
-- **Altimetry:** NASA-SSH grids from 2 November 1992 to 7 July 2025 (`NASAssh_199210_202507.nc`). The files for 4 and 11 November 2002 were unreadable when the analysis was run and are not included.
-- **Prickly Bay tide gauge:** `d789.csv`, from 11 May 2011 to 30 September 2025 for Figs 2-4 and to 31 October 2025 for Fig 1.
+- **Altimetry:** NASA-SSH grids from 2 November 1992 to 27 April 2026 (`NASAssh_199210_202604.nc`). The grids for 17 and 24 June 2019 did not download correctly and are not included; adding them does not change the reported results.
+- **Prickly Bay tide gauge:** `d789.csv`, from 11 May 2011 to 31 March 2026.
+- **Projections and observation extrapolation:** `sealevel_global_explorer_data_mrg_id_8420.xlsx`, from the [Sea Level Explorer](https://earth.gov/sealevel).
 
 `results.ipynb` makes Figs 1-4 and `supplement.ipynb` makes Fig S1. The inundation maps (Fig 5) are not made by this code. Fig 6 (`discussion.ipynb`) also needs an ICESat-2 ATL23 file that is too large to include here, and plotting helpers (`bbPlot`) that are not part of this package.
 
-`data/` also has altimetry through August 2025 and April 2026. To use newer data, change `en` in `results.ipynb` and call `dl_fmt_uhslc` with `en=None, local=False` to download the latest tide gauge record. Results will differ slightly from the paper: with altimetry through August 2025, the mean 2050 projection from altimetry is 20.5 ± 4.4 cm instead of 21.0 ± 4.5 cm.
+To use newer data, set a later `en` in `results.ipynb` (altimetry) and pass `local=False` to `dl_fmt_uhslc`, `load_ssp`, `load_obse` or `load_explorer`. Results will then differ from the paper. `data/` also keeps two shorter altimetry files, ending in July and August 2025.
 
 ## Structure
 
