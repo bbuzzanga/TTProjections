@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Big Data Files
+IS_*.nc
+NASA_SSH
