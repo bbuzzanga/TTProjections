@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "TTProjections: Sea-level trends and projections for Trinidad and Tobago"
+version: 1.0.0
+authors:
+  - family-names: Buzzanga
+    given-names: Brett
+    affiliation: "University of California, Los Angeles; NASA Jet Propulsion Laboratory, California Institute of Technology"
+abstract: "Python library, Jupyter notebooks and data for analyzing satellite altimetry, tide gauges and sea-level projections around Trinidad and Tobago. The notebooks accompany the manuscript 'Assessing Global Scale Sea Level Projections at a Regional Level: A Case Study in Trinidad and Tobago' and reproduce its main sea-level analysis."
+keywords:
+  - sea level rise
+  - satellite altimetry
+  - tide gauges
+  - sea-level projections
+  - Trinidad and Tobago
+license: Apache-2.0
+repository-code: "https://github.com/bbuzzanga/TTProjections"
